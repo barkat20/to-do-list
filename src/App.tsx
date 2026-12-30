@@ -21,6 +21,7 @@ import {
 import {
   Bell,
   BellRing,
+  Calendar,
   CalendarClock,
   CheckCircle2,
   Clock,
@@ -31,6 +32,7 @@ import {
   Mail,
   Plus,
   Search,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   X,
@@ -61,10 +63,13 @@ import { EmailConfirmModal } from './components/EmailConfirmModal';
 import { DailyProgramModal, ParsedProgramItem } from './components/DailyProgramModal';
 import { ProjectBacklogModal } from './components/ProjectBacklogModal';
 import { BeforeInstallPromptEvent, InstallPhoneModal } from './components/InstallPhoneModal';
+import { TaskEditorModal, TaskFormPayload } from './components/TaskEditorModal';
 
-function toLocalDateTimeInput(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+function getGreeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
 }
 
 export default function App() {
@@ -82,29 +87,25 @@ export default function App() {
   const [notifsLoadedOnce, setNotifsLoadedOnce] = useState(false);
   const autoSeededRef = useRef(false);
 
-  // Composer state
-  const [title, setTitle] = useState('');
-  const [projectInput, setProjectInput] = useState('General');
-  const [notes, setNotes] = useState('');
-  const [category, setCategory] = useState<TaskCategory>('work');
-  const [priority, setPriority] = useState<TaskPriority>('medium');
-  const [dueAtInput, setDueAtInput] = useState('');
-  const [reminderAtInput, setReminderAtInput] = useState('');
-  const [emailReminder, setEmailReminder] = useState(true);
-  const [emailRecipient, setEmailRecipient] = useState('');
-  const [composerExpanded, setComposerExpanded] = useState(false);
-  const [savingTask, setSavingTask] = useState(false);
+  // Quick-add inline title
+  const [quickTitle, setQuickTitle] = useState('');
+  const [savingQuick, setSavingQuick] = useState(false);
 
   // Filters & UI
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [categoryFilter, setCategoryFilter] = useState<TaskCategory | 'all'>('all');
   const [projectFilter, setProjectFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+
+  // Modals / Drawers
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [emailModal, setEmailModal] = useState<EmailModalState | null>(null);
   const [programModalOpen, setProgramModalOpen] = useState(false);
   const [backlogModalOpen, setBacklogModalOpen] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
 
   // PWA install prompt
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -129,7 +130,7 @@ export default function App() {
       setToasts((prev) => [{ id, title: titleText, message, variant }, ...prev].slice(0, 4));
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 5500);
+      }, 5000);
     },
     []
   );
@@ -192,10 +193,6 @@ export default function App() {
         setNotifications([]);
         setEmailLogs([]);
         return;
-      }
-
-      if (!emailRecipient && currentUser.email) {
-        setEmailRecipient(currentUser.email);
       }
 
       unsubTasks = onSnapshot(
@@ -474,84 +471,127 @@ export default function App() {
     }
   }
 
-  function applyQuickReminder(minutesFromNow: number | 'tomorrow') {
-    const d = new Date();
-    if (minutesFromNow === 'tomorrow') {
-      d.setDate(d.getDate() + 1);
-      d.setHours(9, 0, 0, 0);
-    } else {
-      d.setMinutes(d.getMinutes() + minutesFromNow);
+  async function handleQuickAddSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = quickTitle.trim();
+    if (!trimmed) return;
+    setSavingQuick(true);
+    try {
+      await handleSaveTask({
+        title: trimmed,
+        notes: '',
+        project: projectFilter !== 'all' ? projectFilter : 'General',
+        category: 'work',
+        priority: 'medium',
+        dueAt: '',
+        reminderAt: '',
+        emailReminder: true,
+        emailRecipient: user?.email || '',
+      });
+      setQuickTitle('');
+    } finally {
+      setSavingQuick(false);
     }
-    setReminderAtInput(toLocalDateTimeInput(d));
-    if (!dueAtInput) {
-      const due = new Date(d.getTime() + 60 * 60 * 1000);
-      setDueAtInput(toLocalDateTimeInput(due));
-    }
-    setComposerExpanded(true);
   }
 
-  async function handleCreateTask(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) return;
+  async function handleSaveTask(payload: TaskFormPayload) {
+    let currentUser = auth.currentUser;
+    if (!currentUser) {
+      currentUser = await signInWithGoogle();
+      if (!currentUser) return;
+    }
 
-    setSavingTask(true);
+    const nowIso = new Date().toISOString();
+    const cleanProject = payload.project.trim().slice(0, 80) || 'General';
+    const cleanTitle = payload.title.trim().slice(0, 140);
+    const cleanNotes = payload.notes.trim().slice(0, 1000);
+    const recipient = (payload.emailRecipient.trim() || currentUser.email || '').slice(0, 160);
+
     try {
-      let currentUser = auth.currentUser;
-      if (!currentUser) {
-        currentUser = await signInWithGoogle();
-        if (!currentUser) {
-          setSavingTask(false);
-          return;
+      if (payload.id) {
+        const existing = tasks.find((t) => t.id === payload.id);
+        const reminderChanged = existing?.reminderAt !== payload.reminderAt;
+        if (reminderChanged) {
+          firedReminderIdsRef.current.delete(payload.id);
         }
-      }
-
-      const nowIso = new Date().toISOString();
-      const dueIso = dueAtInput ? new Date(dueAtInput).toISOString() : '';
-      const reminderIso = reminderAtInput ? new Date(reminderAtInput).toISOString() : '';
-      const recipient = (emailRecipient.trim() || currentUser.email || '').slice(0, 160);
-      const cleanProject = projectInput.trim().slice(0, 80) || 'General';
-
-      const newTaskRef = await addDoc(collection(db, 'tasks'), {
-        ownerId: currentUser.uid,
-        project: cleanProject,
-        title: trimmedTitle.slice(0, 140),
-        notes: notes.trim().slice(0, 1000),
-        category,
-        priority,
-        completed: false,
-        dueAt: dueIso,
-        reminderAt: reminderIso,
-        reminderSent: false,
-        emailReminder,
-        emailRecipient: recipient,
-        lastEmailedAt: '',
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      });
-
-      if (reminderIso) {
-        await addDoc(collection(db, 'notifications'), {
-          ownerId: currentUser.uid,
-          taskId: newTaskRef.id,
-          type: 'system',
-          title: 'Reminder scheduled',
-          message: `"${trimmedTitle.slice(0, 80)}" will alert at ${new Date(reminderIso).toLocaleString()}.`,
-          read: false,
-          createdAt: nowIso,
+        await updateDoc(doc(db, 'tasks', payload.id), {
+          project: cleanProject,
+          title: cleanTitle,
+          notes: cleanNotes,
+          category: payload.category,
+          priority: payload.priority,
+          dueAt: payload.dueAt,
+          reminderAt: payload.reminderAt,
+          reminderSent: reminderChanged ? false : Boolean(existing?.reminderSent),
+          emailReminder: payload.emailReminder,
+          emailRecipient: recipient,
+          updatedAt: nowIso,
         });
-      }
+        addToast('Task updated', `"${cleanTitle}" saved.`, 'success');
+      } else {
+        const newRef = await addDoc(collection(db, 'tasks'), {
+          ownerId: currentUser.uid,
+          project: cleanProject,
+          title: cleanTitle,
+          notes: cleanNotes,
+          category: payload.category,
+          priority: payload.priority,
+          completed: false,
+          dueAt: payload.dueAt,
+          reminderAt: payload.reminderAt,
+          reminderSent: false,
+          emailReminder: payload.emailReminder,
+          emailRecipient: recipient,
+          lastEmailedAt: '',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
 
-      setTitle('');
-      setNotes('');
-      setDueAtInput('');
-      setReminderAtInput('');
-      setComposerExpanded(false);
-      addToast('Task added', `"${trimmedTitle}" saved under ${cleanProject}.`, 'success');
+        if (payload.reminderAt) {
+          await addDoc(collection(db, 'notifications'), {
+            ownerId: currentUser.uid,
+            taskId: newRef.id,
+            type: 'system',
+            title: 'Reminder scheduled',
+            message: `"${cleanTitle.slice(0, 80)}" will alert at ${new Date(
+              payload.reminderAt
+            ).toLocaleString()}.`,
+            read: false,
+            createdAt: nowIso,
+          });
+        }
+
+        addToast('Task added', `"${cleanTitle}" added to ${cleanProject}.`, 'success');
+      }
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, 'tasks');
-    } finally {
-      setSavingTask(false);
+      handleFirestoreError(
+        err,
+        payload.id ? OperationType.UPDATE : OperationType.CREATE,
+        payload.id ? `tasks/${payload.id}` : 'tasks'
+      );
+    }
+  }
+
+  async function handleQuickNotify(task: TaskItem, minutes: number) {
+    const targetIso = new Date(Date.now() + minutes * 60_000).toISOString();
+    firedReminderIdsRef.current.delete(task.id);
+    try {
+      await updateDoc(doc(db, 'tasks', task.id), {
+        project: task.project || 'General',
+        reminderAt: targetIso,
+        reminderSent: false,
+        updatedAt: new Date().toISOString(),
+      });
+      addToast(
+        `Reminder set (+${minutes}m)`,
+        `We'll notify you for "${task.title}" at ${new Date(targetIso).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        })}.`,
+        'info'
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `tasks/${task.id}`);
     }
   }
 
@@ -708,7 +748,7 @@ export default function App() {
     setEmailModal({
       mode: 'digest',
       tasks: activeTasks,
-      defaultRecipient: emailRecipient || user?.email || '',
+      defaultRecipient: user?.email || '',
     });
   }
 
@@ -782,27 +822,31 @@ export default function App() {
   }, [filteredTasks]);
 
   const unreadNotifications = notifications.filter((n) => !n.read).length;
+  const ringCircumference = 2 * Math.PI * 26;
+  const ringOffset = ringCircumference * (1 - stats.completionRate / 100);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Header */}
+    <div className="min-h-screen bg-slate-50 pb-24 text-slate-900 md:pb-10">
+      {/* Top App Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-              <ListTodo className="h-5 w-5" />
-            </div>
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo.png"
+              alt="TaskPulse logo"
+              className="h-10 w-10 shrink-0 rounded-xl shadow-sm"
+            />
             <div>
-              <h1 className="font-display text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+              <h1 className="font-display text-lg font-extrabold tracking-tight text-slate-900">
                 TaskPulse
               </h1>
               <p className="hidden text-xs text-slate-500 sm:block">
-                Tasks, Projects, Mobile Alerts &amp; Email Reminders
+                Tasks, Projects, Phone Alerts &amp; Email Reminders
               </p>
             </div>
           </div>
 
-          <div className="hidden max-w-xs flex-1 lg:block">
+          <div className="hidden max-w-xs flex-1 md:block">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -818,42 +862,49 @@ export default function App() {
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
+              onClick={() => setMobileSearchOpen((prev) => !prev)}
+              className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 shadow-2xs transition hover:bg-slate-50 md:hidden"
+              aria-label="Toggle search"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setProgramModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
-              title="Paste daily program"
+              className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 md:inline-flex"
             >
               <CalendarClock className="h-4 w-4 text-indigo-600" />
-              <span className="hidden md:inline">Daily Program</span>
+              Daily Program
             </button>
 
             <button
               type="button"
               onClick={() => setBacklogModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
-              title="View audited GitHub project tasks"
+              className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 md:inline-flex"
             >
               <FolderGit2 className="h-4 w-4 text-indigo-600" />
-              <span className="hidden md:inline">Projects</span>
+              Projects
             </button>
 
             <button
               type="button"
               onClick={() => setInstallModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
-              title="Install on phone"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 sm:px-3"
+              title="Install on Phone"
             >
               <Smartphone className="h-4 w-4 text-indigo-600" />
-              <span className="hidden xl:inline">Phone App</span>
+              <span className="hidden lg:inline">Phone App</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleOpenDigestModal()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
-              title="Email active tasks digest"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 sm:px-3"
+              title="Send Email Digest"
             >
               <Mail className="h-4 w-4" />
-              <span className="hidden sm:inline">Digest</span>
+              <span className="hidden sm:inline">Email</span>
             </button>
 
             <button
@@ -912,10 +963,27 @@ export default function App() {
             )}
           </div>
         </div>
+
+        {/* Expandable Mobile Search Bar */}
+        {mobileSearchOpen && (
+          <div className="border-t border-slate-100 px-4 py-2.5 md:hidden">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search tasks, notes, or projects..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
+              />
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6">
         {(authError || showBrowserSignInLink) && (
           <div
             role="alert"
@@ -937,234 +1005,155 @@ export default function App() {
           </div>
         )}
 
-        {/* Notification Permission Banner */}
-        {permission !== 'granted' && permission !== 'unsupported' && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50 via-white to-violet-50 px-5 py-3.5 shadow-2xs">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
-                <BellRing className="h-4 w-4" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-slate-900">
-                  Enable notifications on your phone &amp; desktop
-                </p>
-                <p className="text-xs text-slate-600">
-                  Get instant alerts and an optional chime right when a task or daily program item is due.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setInstallModalOpen(true)}
-                className="rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
-              >
-                Install on Phone
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleRequestPermission()}
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
-              >
-                Enable Notifications
-              </button>
-            </div>
-          </div>
-        )}
+        {/* Hero Greeting & Progress Summary Card */}
+        <section className="mb-6 overflow-hidden rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-700 p-5 text-white shadow-lg shadow-indigo-600/15 sm:p-6">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold tracking-wider text-indigo-100 uppercase">
+                {new Date().toLocaleDateString([], {
+                  weekday: 'long',
+                  month: 'short',
+                  day: 'numeric',
+                })}
+              </p>
+              <h2 className="font-display text-xl font-extrabold sm:text-2xl">
+                {getGreeting()}
+                {user?.displayName ? `, ${user.displayName.split(' ')[0]}` : ''}
+              </h2>
+              <p className="max-w-md text-xs leading-relaxed text-indigo-100 sm:text-sm">
+                {stats.pending === 0
+                  ? 'You are all caught up. Add a task or paste your daily program to stay ahead.'
+                  : `${stats.pending} active ${stats.pending === 1 ? 'task' : 'tasks'}${
+                      stats.dueToday > 0 ? ` · ${stats.dueToday} due today` : ''
+                    }${stats.overdue > 0 ? ` · ${stats.overdue} overdue` : ''}.`}
+              </p>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left Column: Composer & Task List */}
-          <div className="space-y-6 lg:col-span-8">
-            {/* Task Composer */}
-            <form
-              onSubmit={(e) => void handleCreateTask(e)}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-            >
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  onFocus={() => setComposerExpanded(true)}
-                  maxLength={140}
-                  placeholder="Add a task or program item..."
-                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20"
-                />
-                <button
-                  type="submit"
-                  disabled={savingTask || !title.trim()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Plus className="h-4 w-4" />
-                  {savingTask ? 'Saving...' : user ? 'Add Task' : 'Sign in & Add'}
-                </button>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Quick notify:
-                  </span>
+              <div className="flex flex-wrap gap-2 pt-2">
+                {permission !== 'granted' && permission !== 'unsupported' && (
                   <button
                     type="button"
-                    onClick={() => applyQuickReminder(1)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                    onClick={() => void handleRequestPermission()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-indigo-700 shadow-xs transition hover:bg-indigo-50"
                   >
-                    In 1 min
+                    <BellRing className="h-3.5 w-3.5" />
+                    Enable Alerts
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => applyQuickReminder(15)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
-                  >
-                    In 15 min
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyQuickReminder('tomorrow')}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
-                  >
-                    Tomorrow 9 AM
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setProgramModalOpen(true)}
-                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
-                  >
-                    + Paste Daily Program
-                  </button>
-                </div>
+                )}
 
                 <button
                   type="button"
-                  onClick={() => setComposerExpanded((prev) => !prev)}
-                  className="text-xs font-semibold text-indigo-600 transition hover:text-indigo-700"
+                  onClick={() => setProgramModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/25"
                 >
-                  {composerExpanded ? 'Hide options' : 'Project, schedule & email'}
+                  <CalendarClock className="h-3.5 w-3.5" />
+                  Paste Daily Program
                 </button>
+
+                {!isStandalone && (
+                  <button
+                    type="button"
+                    onClick={() => setInstallModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/25"
+                  >
+                    <Smartphone className="h-3.5 w-3.5" />
+                    Install App
+                  </button>
+                )}
               </div>
+            </div>
 
-              {composerExpanded && (
-                <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      Notes (optional)
-                    </label>
-                    <textarea
-                      rows={2}
-                      maxLength={1000}
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Add details, links, or checklist context..."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      Project
-                    </label>
-                    <input
-                      type="text"
-                      list="composer-project-list"
-                      maxLength={80}
-                      value={projectInput}
-                      onChange={(e) => setProjectInput(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
-                    />
-                    <datalist id="composer-project-list">
-                      {allProjectNames.map((p) => (
-                        <option key={p} value={p} />
-                      ))}
-                    </datalist>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Category
-                      </label>
-                      <select
-                        value={category}
-                        onChange={(e) => setCategory(e.target.value as TaskCategory)}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
-                      >
-                        <option value="work">Work</option>
-                        <option value="personal">Personal</option>
-                        <option value="urgent">Urgent</option>
-                        <option value="health">Health</option>
-                        <option value="shopping">Shopping</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Priority
-                      </label>
-                      <select
-                        value={priority}
-                        onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
-                      >
-                        <option value="low">Low</option>
-                        <option value="medium">Medium</option>
-                        <option value="high">High</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      Due Date &amp; Time
-                    </label>
-                    <input
-                      type="datetime-local"
-                      value={dueAtInput}
-                      onChange={(e) => setDueAtInput(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      Notification Reminder Time
-                    </label>
-                    <input
-                      type="datetime-local"
-                      value={reminderAtInput}
-                      onChange={(e) => setReminderAtInput(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
-                    <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={emailReminder}
-                        onChange={(e) => setEmailReminder(e.target.checked)}
-                        className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      Enable email reminder recipient
-                    </label>
-
-                    {emailReminder && (
-                      <input
-                        type="email"
-                        value={emailRecipient}
-                        onChange={(e) => setEmailRecipient(e.target.value)}
-                        placeholder={user?.email || 'recipient@example.com'}
-                        className="min-w-56 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:max-w-xs"
-                      />
-                    )}
-                  </div>
+            {/* Circular Progress Ring */}
+            <div className="flex items-center gap-4 self-start rounded-2xl bg-white/12 px-4 py-3 backdrop-blur-xs sm:self-center">
+              <div className="relative flex h-16 w-16 items-center justify-center">
+                <svg className="h-16 w-16 -rotate-90" viewBox="0 0 64 64">
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="26"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.22)"
+                    strokeWidth="6"
+                  />
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="26"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringOffset}
+                    className="transition-all duration-500"
+                  />
+                </svg>
+                <span className="absolute text-sm font-extrabold text-white">
+                  {stats.completionRate}%
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                <div>
+                  <span className="text-indigo-200">Done</span>
+                  <p className="font-bold text-white">{stats.completed}</p>
                 </div>
-              )}
+                <div>
+                  <span className="text-indigo-200">Pending</span>
+                  <p className="font-bold text-white">{stats.pending}</p>
+                </div>
+                <div>
+                  <span className="text-indigo-200">Today</span>
+                  <p className="font-bold text-white">{stats.dueToday}</p>
+                </div>
+                <div>
+                  <span className="text-indigo-200">Overdue</span>
+                  <p className="font-bold text-rose-200">{stats.overdue}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Left Column: Quick Add & Task List */}
+          <div className="space-y-5 lg:col-span-8">
+            {/* Fast Quick-Add Bar */}
+            <form
+              onSubmit={(e) => void handleQuickAddSubmit(e)}
+              className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs"
+            >
+              <input
+                type="text"
+                value={quickTitle}
+                onChange={(e) => setQuickTitle(e.target.value)}
+                maxLength={140}
+                placeholder="Quick add a task..."
+                className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm font-medium text-slate-900 outline-none placeholder:text-slate-400"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingTask(null);
+                  setEditorOpen(true);
+                }}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                title="Open full task options"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Options</span>
+              </button>
+              <button
+                type="submit"
+                disabled={savingQuick || !quickTitle.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                {savingQuick ? '...' : 'Add'}
+              </button>
             </form>
 
-            {/* Filter Tabs & Project/Category Filter */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-1.5">
+            {/* Horizontal Scrollable Filter Tabs + Project/Category Selectors */}
+            <div className="space-y-3">
+              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
                 {(
                   [
                     ['all', 'All'],
@@ -1179,10 +1168,10 @@ export default function App() {
                     key={tab}
                     type="button"
                     onClick={() => setActiveTab(tab)}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                       activeTab === tab
                         ? 'bg-slate-900 text-white shadow-2xs'
-                        : 'bg-white text-slate-600 hover:bg-slate-100'
+                        : 'border border-slate-200/70 bg-white text-slate-600 hover:bg-slate-100'
                     }`}
                   >
                     {label}
@@ -1190,11 +1179,11 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={projectFilter}
                   onChange={(e) => setProjectFilter(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
                   aria-label="Filter by project"
                 >
                   <option value="all">All Projects</option>
@@ -1208,7 +1197,7 @@ export default function App() {
                 <select
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value as TaskCategory | 'all')}
-                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
                   aria-label="Filter by category"
                 >
                   <option value="all">All Categories</option>
@@ -1223,39 +1212,32 @@ export default function App() {
 
             {/* Task List */}
             {!user && authReady ? (
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-                    <Sparkles className="h-6 w-6" />
-                  </div>
-                  <h2 className="font-display text-base font-bold text-slate-900">
-                    Your 6 GitHub projects have 16 unfinished tasks ready
-                  </h2>
-                  <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-500">
-                    Sign in with Google to auto-import all pending tasks per project (
-                    <code className="font-mono">aymo-website</code>,{' '}
-                    <code className="font-mono">school_apps</code>,{' '}
-                    <code className="font-mono">d_social_video</code>,{' '}
-                    <code className="font-mono">dr-amine-alloun-ophtalmologie</code>,{' '}
-                    <code className="font-mono">madrassati-dz</code>,{' '}
-                    <code className="font-mono">AY-MA</code>) and schedule your daily program.
-                  </p>
-                  <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => void signInWithGoogle()}
-                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
-                    >
-                      Sign in &amp; Sync Projects
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setBacklogModalOpen(true)}
-                      className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-                    >
-                      Preview Audited Projects
-                    </button>
-                  </div>
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+                  <Sparkles className="h-6 w-6" />
+                </div>
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  16 unfinished tasks across 6 GitHub projects are ready
+                </h2>
+                <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-500">
+                  Sign in with Google to sync your project tasks, schedule mobile notifications,
+                  and manage your daily program.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void signInWithGoogle()}
+                    className="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+                  >
+                    Sign in &amp; Sync Projects
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBacklogModalOpen(true)}
+                    className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Preview Projects
+                  </button>
                 </div>
               </div>
             ) : filteredTasks.length === 0 ? (
@@ -1263,7 +1245,7 @@ export default function App() {
                 <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-slate-300" />
                 <p className="text-sm font-semibold text-slate-700">No tasks match this view</p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Add a task above, paste your Daily Program, or import tasks from Projects.
+                  Tap + to add a task, paste your Daily Program, or import project items.
                 </p>
               </div>
             ) : activeTab === 'projects' ? (
@@ -1272,23 +1254,23 @@ export default function App() {
                   const doneCount = projTasks.filter((t) => t.completed).length;
                   return (
                     <section key={projName} className="space-y-3">
-                      <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-2xs">
+                      <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
                         <div className="flex items-center gap-2">
                           <FolderGit2 className="h-4 w-4 text-indigo-600" />
                           <h2 className="font-display text-sm font-bold text-slate-900">
                             {projName}
                           </h2>
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                            {doneCount}/{projTasks.length} done
+                          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                            {doneCount}/{projTasks.length}
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleOpenDigestModal(projName)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
                         >
                           <Mail className="h-3.5 w-3.5" />
-                          Email Project
+                          Email
                         </button>
                       </div>
                       <div className="space-y-3">
@@ -1297,6 +1279,11 @@ export default function App() {
                             key={task.id}
                             task={task}
                             onToggleComplete={(t) => void handleToggleComplete(t)}
+                            onEdit={(t) => {
+                              setEditingTask(t);
+                              setEditorOpen(true);
+                            }}
+                            onQuickNotify={(t, mins) => void handleQuickNotify(t, mins)}
                             onDelete={(t) => void handleDeleteTask(t)}
                             onOpenEmailModal={(t) =>
                               setEmailModal({
@@ -1319,6 +1306,11 @@ export default function App() {
                     key={task.id}
                     task={task}
                     onToggleComplete={(t) => void handleToggleComplete(t)}
+                    onEdit={(t) => {
+                      setEditingTask(t);
+                      setEditorOpen(true);
+                    }}
+                    onQuickNotify={(t, mins) => void handleQuickNotify(t, mins)}
                     onDelete={(t) => void handleDeleteTask(t)}
                     onOpenEmailModal={(t) =>
                       setEmailModal({
@@ -1333,43 +1325,8 @@ export default function App() {
             )}
           </div>
 
-          {/* Right Column: Progress, Project Backlog Card, Alerts & Email Logs */}
+          {/* Right Column (Desktop & Tablet) */}
           <aside className="space-y-5 lg:col-span-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-sm font-bold text-slate-900">Daily Progress</h2>
-                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
-                  {stats.completionRate}%
-                </span>
-              </div>
-
-              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className="h-full rounded-full bg-indigo-600 transition-all duration-500"
-                  style={{ width: `${stats.completionRate}%` }}
-                />
-              </div>
-
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[11px] font-medium text-slate-500">Pending</p>
-                  <p className="mt-0.5 text-xl font-bold text-slate-900">{stats.pending}</p>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[11px] font-medium text-slate-500">Due Today</p>
-                  <p className="mt-0.5 text-xl font-bold text-indigo-600">{stats.dueToday}</p>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[11px] font-medium text-slate-500">Overdue</p>
-                  <p className="mt-0.5 text-xl font-bold text-rose-600">{stats.overdue}</p>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[11px] font-medium text-slate-500">Completed</p>
-                  <p className="mt-0.5 text-xl font-bold text-emerald-600">{stats.completed}</p>
-                </div>
-              </div>
-            </div>
-
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -1383,7 +1340,7 @@ export default function App() {
                   onClick={() => setBacklogModalOpen(true)}
                   className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
                 >
-                  Open
+                  Inspect
                 </button>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
@@ -1392,9 +1349,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('projects')}
-                className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
               >
-                View Tasks Grouped by Project
+                Group Tasks by Project
               </button>
             </div>
 
@@ -1403,7 +1360,7 @@ export default function App() {
                 <div className="flex items-center gap-2">
                   <Clock className="h-4 w-4 text-indigo-600" />
                   <h2 className="font-display text-sm font-bold text-slate-900">
-                    Phone &amp; Desktop Alerts
+                    Alerts &amp; Sound
                   </h2>
                 </div>
                 <button
@@ -1415,14 +1372,14 @@ export default function App() {
                 </button>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                Install TaskPulse on your phone for home-screen access and native notification alerts.
+                Reminders trigger mobile &amp; desktop popups, toast alerts, and an optional chime.
               </p>
               <div className="mt-3 flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs">
                 <span className="font-medium text-slate-700">Chime on reminder</span>
                 <button
                   type="button"
                   onClick={() => setSoundEnabled((prev) => !prev)}
-                  className={`rounded-full px-2.5 py-1 font-semibold transition ${
+                  className={`rounded-full px-3 py-1 font-semibold transition ${
                     soundEnabled ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'
                   }`}
                 >
@@ -1450,7 +1407,7 @@ export default function App() {
 
               {emailLogs.length === 0 ? (
                 <p className="mt-3 text-xs leading-relaxed text-slate-500">
-                  No emails sent yet. Click <strong>Email</strong> on any task or{' '}
+                  No emails sent yet. Tap <strong>Email</strong> on any task or{' '}
                   <strong>Send Digest</strong> to email a summary.
                 </p>
               ) : (
@@ -1475,6 +1432,70 @@ export default function App() {
         </div>
       </main>
 
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 backdrop-blur-md md:hidden"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-5 items-center px-2 pt-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab('all')}
+            className={`flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold ${
+              activeTab === 'all' ? 'text-indigo-600' : 'text-slate-500'
+            }`}
+          >
+            <ListTodo className="h-5 w-5" />
+            Tasks
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('today')}
+            className={`flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold ${
+              activeTab === 'today' ? 'text-indigo-600' : 'text-slate-500'
+            }`}
+          >
+            <Calendar className="h-5 w-5" />
+            Today
+          </button>
+
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingTask(null);
+                setEditorOpen(true);
+              }}
+              className="-mt-6 flex h-13 w-13 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-600/35 transition active:scale-95"
+              aria-label="Add new task"
+            >
+              <Plus className="h-6 w-6 stroke-[2.5]" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('projects')}
+            className={`flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold ${
+              activeTab === 'projects' ? 'text-indigo-600' : 'text-slate-500'
+            }`}
+          >
+            <FolderGit2 className="h-5 w-5" />
+            Projects
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setProgramModalOpen(true)}
+            className="flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold text-slate-500 hover:text-indigo-600"
+          >
+            <CalendarClock className="h-5 w-5" />
+            Program
+          </button>
+        </div>
+      </nav>
+
       {/* Notification Slide-over */}
       <NotificationDrawer
         open={drawerOpen}
@@ -1490,6 +1511,18 @@ export default function App() {
       />
 
       {/* Modals */}
+      <TaskEditorModal
+        open={editorOpen}
+        editingTask={editingTask}
+        defaultEmail={user?.email || ''}
+        projectOptions={allProjectNames}
+        onClose={() => {
+          setEditorOpen(false);
+          setEditingTask(null);
+        }}
+        onSave={handleSaveTask}
+      />
+
       {emailModal && (
         <EmailConfirmModal
           modal={emailModal}
@@ -1523,11 +1556,11 @@ export default function App() {
       />
 
       {/* Toast Stack */}
-      <div className="fixed right-4 bottom-4 z-50 flex w-full max-w-sm flex-col gap-2">
+      <div className="fixed right-4 bottom-24 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 md:bottom-5">
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className="animate-slide-in flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-lg"
+            className="animate-slide-in flex items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3.5 shadow-xl backdrop-blur-sm"
           >
             <div>
               <p className="text-xs font-bold text-slate-900">{toast.title}</p>
@@ -1536,7 +1569,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
-              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               aria-label="Dismiss toast"
             >
               <X className="h-3.5 w-3.5" />

@@ -1,9 +1,19 @@
-const CACHE_NAME = 'taskpulse-v1';
+const CACHE_NAME = 'taskpulse-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['/manifest.webmanifest', '/icon-192.png', '/icon-512.png']))
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        cache.addAll([
+          '/manifest.webmanifest',
+          '/icon-192.png',
+          '/icon-512.png',
+          '/apple-touch-icon.png',
+          '/logo.png',
+        ])
+      )
   );
 });
 
@@ -21,7 +31,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML & API; cache-fallback for static assets
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
   );
