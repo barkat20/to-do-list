@@ -1,4 +1,4 @@
-import { Bell, Calendar, Check, Mail, Trash2, AlertCircle } from 'lucide-react';
+import { Bell, Calendar, Check, FolderGit2, Mail, Trash2, AlertCircle } from 'lucide-react';
 import { TaskItem } from '../types';
 
 interface TaskCardProps {
@@ -64,6 +64,13 @@ export function TaskCard({
             >
               {task.title}
             </h3>
+
+            {task.project && task.project !== 'General' && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                <FolderGit2 className="h-3 w-3 text-slate-500" />
+                {task.project}
+              </span>
+            )}
 
             <span
               className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold capitalize ${PRIORITY_STYLES[task.priority]}`}

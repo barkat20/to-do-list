@@ -2,13 +2,18 @@
   "entities": {
     "Task": {
       "title": "Task",
-      "description": "A user to-do item with optional due date, browser reminder, and email alert settings",
+      "description": "A user to-do item with project grouping, due date, mobile/browser reminder, and email alert settings",
       "type": "object",
       "properties": {
         "ownerId": {
           "type": "string",
           "description": "Firebase Auth UID of the task owner",
           "maxLength": 128
+        },
+        "project": {
+          "type": "string",
+          "description": "Project or repository name (e.g. AY-MA, Daily Program, General)",
+          "maxLength": 80
         },
         "title": {
           "type": "string",
@@ -75,6 +80,7 @@
       },
       "required": [
         "ownerId",
+        "project",
         "title",
         "notes",
         "category",
@@ -188,7 +194,7 @@
   "firestore": {
     "/tasks/{taskId}": {
       "schema": "Task",
-      "description": "User-owned to-do list tasks with notification and email preferences"
+      "description": "User-owned to-do list tasks with project grouping, notifications, and email preferences"
     },
     "/notifications/{notificationId}": {
       "schema": "NotificationItem",

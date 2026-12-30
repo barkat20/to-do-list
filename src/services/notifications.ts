@@ -1,16 +1,16 @@
 export function isNotificationSupported(): boolean {
-  return typeof window !== 'undefined' && 'Notification' in window;
+  return typeof window !== 'undefined' && ('Notification' in window || 'serviceWorker' in navigator);
 }
 
 export function getNotificationPermission(): NotificationPermission | 'unsupported' {
-  if (!isNotificationSupported()) return 'unsupported';
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
   return Notification.permission;
 }
 
 export async function requestBrowserNotificationPermission(): Promise<
   NotificationPermission | 'unsupported'
 > {
-  if (!isNotificationSupported()) return 'unsupported';
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
   try {
     return await Notification.requestPermission();
   } catch {
@@ -18,16 +18,33 @@ export async function requestBrowserNotificationPermission(): Promise<
   }
 }
 
-export function showBrowserNotification(title: string, body: string): boolean {
-  if (!isNotificationSupported() || Notification.permission !== 'granted') {
-    return false;
+export async function showBrowserNotification(title: string, body: string): Promise<boolean> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+
+  const options = {
+    body,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: `taskpulse-${Date.now()}`,
+    renotify: true,
+  };
+
+  // Prefer ServiceWorkerRegistration.showNotification so Android Chrome PWAs work reliably
+  if ('serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, options);
+        return true;
+      }
+    } catch {
+      // Fall through to window.Notification
+    }
   }
+
   try {
-    const notification = new Notification(title, {
-      body,
-      tag: `taskpulse-${Date.now()}`,
-      requireInteraction: false,
-    });
+    const notification = new Notification(title, options);
     notification.onclick = () => {
       window.focus();
       notification.close();

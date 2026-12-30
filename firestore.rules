@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // Assumed Data Model:
-// - Collection tasks (ID: auto) -> ownerId: string (<=128, immutable), title: string (1..140), notes: string (<=1000),
+// - Collection tasks (ID: auto) -> ownerId: string (<=128, immutable), project: string (1..80, required on create; optional only for legacy docs lacking project on update),
+//   title: string (1..140), notes: string (<=1000),
 //   category: string (work|personal|urgent|health|shopping), priority: string (low|medium|high), completed: bool,
 //   dueAt: string (<=40), reminderAt: string (<=40), reminderSent: bool, emailReminder: bool,
 //   emailRecipient: string (<=160, empty or valid email), lastEmailedAt: string (<=40),
@@ -13,9 +14,9 @@ rules_version = '2';
 //   subject: string (1..200), taskCount: int (>=1, <=500), status: string (sent|failed), sentAt: string (<=40)
 //
 // Access Matrix:
-// - tasks -> get/list/delete: owner (resource.data.ownerId == request.auth.uid);
-//   create: authenticated owner (ownerId == request.auth.uid, isValidTask);
-//   update: owner with immutable ownerId/createdAt and isValidTask.
+// - tasks -> get/list/delete: owner (resource.data.get('ownerId', '') == request.auth.uid);
+//   create: authenticated owner (ownerId == request.auth.uid, isValidTaskCreate);
+//   update: owner with immutable ownerId/createdAt and isValidTaskUpdate.
 // - notifications -> get/list/delete: owner; create: authenticated owner (isValidNotification);
 //   update: owner with immutable ownerId/taskId/type/title/message/createdAt and isValidNotification.
 // - emailLogs -> get/list: owner; create: authenticated owner (isValidEmailLog); update/delete: false (immutable audit log).
@@ -44,18 +45,8 @@ service cloud.firestore {
         && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
     }
 
-    function isValidTask(data) {
-      return hasRequiredFields([
-          'ownerId', 'title', 'notes', 'category', 'priority', 'completed',
-          'dueAt', 'reminderAt', 'reminderSent', 'emailReminder',
-          'emailRecipient', 'lastEmailedAt', 'createdAt', 'updatedAt'
-        ])
-        && hasOnlyAllowedFields([
-          'ownerId', 'title', 'notes', 'category', 'priority', 'completed',
-          'dueAt', 'reminderAt', 'reminderSent', 'emailReminder',
-          'emailRecipient', 'lastEmailedAt', 'createdAt', 'updatedAt'
-        ])
-        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+    function isValidTaskCommon(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.notes is string && data.notes.size() <= 1000
         && data.category is string && data.category.matches("^(work|personal|urgent|health|shopping)$")
@@ -70,6 +61,39 @@ service cloud.firestore {
         && data.lastEmailedAt is string && data.lastEmailedAt.size() <= 40
         && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 40
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTaskCreate(data) {
+      return hasRequiredFields([
+          'ownerId', 'project', 'title', 'notes', 'category', 'priority', 'completed',
+          'dueAt', 'reminderAt', 'reminderSent', 'emailReminder',
+          'emailRecipient', 'lastEmailedAt', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId', 'project', 'title', 'notes', 'category', 'priority', 'completed',
+          'dueAt', 'reminderAt', 'reminderSent', 'emailReminder',
+          'emailRecipient', 'lastEmailedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.project is string && data.project.size() >= 1 && data.project.size() <= 80
+        && isValidTaskCommon(data);
+    }
+
+    function isValidTaskUpdate(data) {
+      return hasRequiredFields([
+          'ownerId', 'title', 'notes', 'category', 'priority', 'completed',
+          'dueAt', 'reminderAt', 'reminderSent', 'emailReminder',
+          'emailRecipient', 'lastEmailedAt', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId', 'project', 'title', 'notes', 'category', 'priority', 'completed',
+          'dueAt', 'reminderAt', 'reminderSent', 'emailReminder',
+          'emailRecipient', 'lastEmailedAt', 'createdAt', 'updatedAt'
+        ])
+        && (
+          ('project' in data && data.project is string && data.project.size() >= 1 && data.project.size() <= 80)
+          || (!('project' in resource.data) && !('project' in data))
+        )
+        && isValidTaskCommon(data);
     }
 
     function isValidNotification(data) {
@@ -104,31 +128,34 @@ service cloud.firestore {
     }
 
     match /tasks/{taskId} {
-      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow get: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
-        && isValidTask(request.resource.data);
+        && isValidTaskCreate(request.resource.data);
       allow update: if isAuthenticated()
-        && resource.data.ownerId == request.auth.uid
+        && resource.data.get('ownerId', '') == request.auth.uid
         && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
-        && isValidTask(request.resource.data);
-      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+        && isValidTaskUpdate(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
     }
 
     match /notifications/{notificationId} {
-      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow get: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && isValidNotification(request.resource.data);
       allow update: if isAuthenticated()
-        && resource.data.ownerId == request.auth.uid
+        && resource.data.get('ownerId', '') == request.auth.uid
         && areImmutableFieldsUnchanged(['ownerId', 'taskId', 'type', 'title', 'message', 'createdAt'])
         && isValidNotification(request.resource.data);
-      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
     }
 
     match /emailLogs/{logId} {
-      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow get: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && isValidEmailLog(request.resource.data);

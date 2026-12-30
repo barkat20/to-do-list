@@ -1,10 +1,11 @@
 export type TaskCategory = 'work' | 'personal' | 'urgent' | 'health' | 'shopping';
 export type TaskPriority = 'low' | 'medium' | 'high';
-export type FilterTab = 'all' | 'today' | 'upcoming' | 'overdue' | 'completed';
+export type FilterTab = 'all' | 'today' | 'upcoming' | 'overdue' | 'completed' | 'projects';
 
 export interface TaskItem {
   id: string;
   ownerId: string;
+  project: string;
   title: string;
   notes: string;
   category: TaskCategory;
@@ -52,4 +53,18 @@ export interface EmailModalState {
   mode: 'single' | 'digest';
   tasks: TaskItem[];
   defaultRecipient: string;
+}
+
+export interface BacklogTaskSeed {
+  title: string;
+  notes: string;
+  priority: TaskPriority;
+  category: TaskCategory;
+}
+
+export interface ProjectBacklogGroup {
+  project: string;
+  repoUrl: string;
+  source: 'github' | 'local';
+  tasks: BacklogTaskSeed[];
 }
