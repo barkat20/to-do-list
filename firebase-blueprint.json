@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "Task": {
+      "title": "Task",
+      "description": "A user to-do item with optional due date, browser reminder, and email alert settings",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the task owner",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Short task title",
+          "maxLength": 140
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional detailed notes",
+          "maxLength": 1000
+        },
+        "category": {
+          "type": "string",
+          "description": "Task category",
+          "pattern": "^(work|personal|urgent|health|shopping)$"
+        },
+        "priority": {
+          "type": "string",
+          "description": "Task priority level",
+          "pattern": "^(low|medium|high)$"
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Completion status"
+        },
+        "dueAt": {
+          "type": "string",
+          "description": "ISO timestamp for due date/time or empty string",
+          "maxLength": 40
+        },
+        "reminderAt": {
+          "type": "string",
+          "description": "ISO timestamp for notification reminder or empty string",
+          "maxLength": 40
+        },
+        "reminderSent": {
+          "type": "boolean",
+          "description": "Whether the scheduled browser notification has already fired"
+        },
+        "emailReminder": {
+          "type": "boolean",
+          "description": "Whether email reminders are enabled for this task"
+        },
+        "emailRecipient": {
+          "type": "string",
+          "description": "Optional email address for task reminders",
+          "maxLength": 160
+        },
+        "lastEmailedAt": {
+          "type": "string",
+          "description": "ISO timestamp of the last sent email or empty string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO creation timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "notes",
+        "category",
+        "priority",
+        "completed",
+        "dueAt",
+        "reminderAt",
+        "reminderSent",
+        "emailReminder",
+        "emailRecipient",
+        "lastEmailedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app notification entry for reminders, overdue alerts, and sent emails",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the notification owner",
+          "maxLength": 128
+        },
+        "taskId": {
+          "type": "string",
+          "description": "Related task ID or empty string",
+          "maxLength": 100
+        },
+        "type": {
+          "type": "string",
+          "description": "Notification type",
+          "pattern": "^(reminder|overdue|email_sent|system)$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Notification headline",
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "description": "Notification body text",
+          "maxLength": 400
+        },
+        "read": {
+          "type": "boolean",
+          "description": "Whether the user has read the notification"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO creation timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "taskId",
+        "type",
+        "title",
+        "message",
+        "read",
+        "createdAt"
+      ]
+    },
+    "EmailLog": {
+      "title": "EmailLog",
+      "description": "Audit log of task reminder and digest emails sent via Gmail",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the sender",
+          "maxLength": 128
+        },
+        "to": {
+          "type": "string",
+          "description": "Recipient email address",
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "description": "Email subject line",
+          "maxLength": 200
+        },
+        "taskCount": {
+          "type": "integer",
+          "description": "Number of tasks included in the email"
+        },
+        "status": {
+          "type": "string",
+          "description": "Delivery status",
+          "pattern": "^(sent|failed)$"
+        },
+        "sentAt": {
+          "type": "string",
+          "description": "ISO timestamp when email was sent",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "to",
+        "subject",
+        "taskCount",
+        "status",
+        "sentAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "User-owned to-do list tasks with notification and email preferences"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "NotificationItem",
+      "description": "User-owned in-app notification history"
+    },
+    "/emailLogs/{logId}": {
+      "schema": "EmailLog",
+      "description": "User-owned history of sent task reminder and digest emails"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyAdpt6IZxIlPuyrKwIyiIu3i1qOAVY6Hm0",
+  "appId": "1:320105619279:web:852abdde018cd94b0f2f3a",
+  "authDomain": "poetic-backbone-l6t0w.firebaseapp.com",
+  "messagingSenderId": "320105619279",
+  "projectId": "poetic-backbone-l6t0w",
+  "projectNumber": "320105619279",
+  "storageBucket": "poetic-backbone-l6t0w.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "todo-list-db"
+}
