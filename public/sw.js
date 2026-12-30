@@ -1,4 +1,4 @@
-const CACHE_NAME = 'taskpulse-v2';
+const CACHE_NAME = 'taskpulse-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

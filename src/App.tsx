@@ -54,7 +54,6 @@ import {
   ProjectBacklogGroup,
   TaskCategory,
   TaskItem,
-  TaskPriority,
   ToastMessage,
 } from './types';
 import { TaskCard } from './components/TaskCard';
@@ -826,18 +825,18 @@ export default function App() {
   const ringOffset = ringCircumference * (1 - stats.completionRate / 100);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24 text-slate-900 md:pb-10">
-      {/* Top App Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6">
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 pb-24 text-slate-900 md:pb-10">
+      {/* Clean Mobile-First Top App Bar */}
+      <header className="pt-safe sticky top-0 z-30 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-2.5 sm:gap-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
             <img
               src="/logo.png"
               alt="TaskPulse logo"
-              className="h-10 w-10 shrink-0 rounded-xl shadow-sm"
+              className="h-9 w-9 shrink-0 rounded-xl shadow-xs sm:h-10 sm:w-10"
             />
-            <div>
-              <h1 className="font-display text-lg font-extrabold tracking-tight text-slate-900">
+            <div className="min-w-0">
+              <h1 className="font-display truncate text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
                 TaskPulse
               </h1>
               <p className="hidden text-xs text-slate-500 sm:block">
@@ -859,11 +858,11 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setMobileSearchOpen((prev) => !prev)}
-              className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 shadow-2xs transition hover:bg-slate-50 md:hidden"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:bg-slate-50 md:hidden"
               aria-label="Toggle search"
             >
               <Search className="h-4 w-4" />
@@ -872,7 +871,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setProgramModalOpen(true)}
-              className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 md:inline-flex"
+              className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold whitespace-nowrap text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 md:inline-flex"
             >
               <CalendarClock className="h-4 w-4 text-indigo-600" />
               Daily Program
@@ -881,7 +880,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setBacklogModalOpen(true)}
-              className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 md:inline-flex"
+              className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold whitespace-nowrap text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 md:inline-flex"
             >
               <FolderGit2 className="h-4 w-4 text-indigo-600" />
               Projects
@@ -890,7 +889,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setInstallModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 sm:px-3"
+              className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold whitespace-nowrap text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 sm:inline-flex"
               title="Install on Phone"
             >
               <Smartphone className="h-4 w-4 text-indigo-600" />
@@ -900,33 +899,33 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleOpenDigestModal()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 sm:px-3"
+              className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold whitespace-nowrap text-slate-700 shadow-2xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 sm:inline-flex"
               title="Send Email Digest"
             >
               <Mail className="h-4 w-4" />
-              <span className="hidden sm:inline">Email</span>
+              <span className="hidden md:inline">Email</span>
             </button>
 
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="relative inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-700 shadow-2xs transition hover:bg-slate-50"
+              className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50"
               aria-label="Open notifications"
             >
               {unreadNotifications > 0 ? (
-                <BellRing className="h-5 w-5 text-indigo-600" />
+                <BellRing className="h-4 w-4 text-indigo-600" />
               ) : (
-                <Bell className="h-5 w-5" />
+                <Bell className="h-4 w-4" />
               )}
               {unreadNotifications > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                <span className="absolute -top-1 -right-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
                   {unreadNotifications > 9 ? '9+' : unreadNotifications}
                 </span>
               )}
             </button>
 
             {authReady && user ? (
-              <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 py-1 pr-1.5 pl-1.5">
+              <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 py-1 pr-1.5 pl-1">
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
@@ -956,7 +955,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void signInWithGoogle()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
+                className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 px-3.5 text-xs font-semibold whitespace-nowrap text-white shadow-xs transition hover:bg-slate-800"
               >
                 Sign in
               </button>
@@ -983,11 +982,11 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
         {(authError || showBrowserSignInLink) && (
           <div
             role="alert"
-            className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
           >
             <p className="font-medium">
               {authError ||
@@ -1005,11 +1004,11 @@ export default function App() {
           </div>
         )}
 
-        {/* Hero Greeting & Progress Summary Card */}
-        <section className="mb-6 overflow-hidden rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-700 p-5 text-white shadow-lg shadow-indigo-600/15 sm:p-6">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1.5">
-              <p className="text-xs font-semibold tracking-wider text-indigo-100 uppercase">
+        {/* Hero Greeting & Progress Card (Full-width native card on mobile) */}
+        <section className="mb-5 w-full overflow-hidden rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-700 p-5 text-white shadow-lg shadow-indigo-600/15 sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-[11px] font-semibold tracking-wider text-indigo-100 uppercase">
                 {new Date().toLocaleDateString([], {
                   weekday: 'long',
                   month: 'short',
@@ -1033,7 +1032,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => void handleRequestPermission()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-indigo-700 shadow-xs transition hover:bg-indigo-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold whitespace-nowrap text-indigo-700 shadow-xs transition hover:bg-indigo-50"
                   >
                     <BellRing className="h-3.5 w-3.5" />
                     Enable Alerts
@@ -1043,17 +1042,26 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setProgramModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/25"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-white backdrop-blur-xs transition hover:bg-white/25"
                 >
                   <CalendarClock className="h-3.5 w-3.5" />
-                  Paste Daily Program
+                  Daily Program
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenDigestModal()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-white backdrop-blur-xs transition hover:bg-white/25 sm:hidden"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  Email Digest
                 </button>
 
                 {!isStandalone && (
                   <button
                     type="button"
                     onClick={() => setInstallModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/25"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-white backdrop-blur-xs transition hover:bg-white/25"
                   >
                     <Smartphone className="h-3.5 w-3.5" />
                     Install App
@@ -1062,9 +1070,9 @@ export default function App() {
               </div>
             </div>
 
-            {/* Circular Progress Ring */}
-            <div className="flex items-center gap-4 self-start rounded-2xl bg-white/12 px-4 py-3 backdrop-blur-xs sm:self-center">
-              <div className="relative flex h-16 w-16 items-center justify-center">
+            {/* Full-width Circular Progress Block on Mobile */}
+            <div className="flex w-full items-center justify-between gap-4 rounded-2xl bg-white/12 px-4 py-3 backdrop-blur-xs sm:w-auto sm:justify-start">
+              <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
                 <svg className="h-16 w-16 -rotate-90" viewBox="0 0 64 64">
                   <circle
                     cx="32"
@@ -1091,21 +1099,21 @@ export default function App() {
                   {stats.completionRate}%
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+              <div className="grid flex-1 grid-cols-4 gap-2 text-center text-xs sm:flex-none sm:grid-cols-2 sm:gap-x-4 sm:gap-y-1 sm:text-left">
                 <div>
-                  <span className="text-indigo-200">Done</span>
+                  <span className="text-[11px] text-indigo-200">Done</span>
                   <p className="font-bold text-white">{stats.completed}</p>
                 </div>
                 <div>
-                  <span className="text-indigo-200">Pending</span>
+                  <span className="text-[11px] text-indigo-200">Pending</span>
                   <p className="font-bold text-white">{stats.pending}</p>
                 </div>
                 <div>
-                  <span className="text-indigo-200">Today</span>
+                  <span className="text-[11px] text-indigo-200">Today</span>
                   <p className="font-bold text-white">{stats.dueToday}</p>
                 </div>
                 <div>
-                  <span className="text-indigo-200">Overdue</span>
+                  <span className="text-[11px] text-indigo-200">Overdue</span>
                   <p className="font-bold text-rose-200">{stats.overdue}</p>
                 </div>
               </div>
@@ -1113,13 +1121,13 @@ export default function App() {
           </div>
         </section>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left Column: Quick Add & Task List */}
-          <div className="space-y-5 lg:col-span-8">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left Column: Quick Add & Task List (min-w-0 prevents horizontal flex expansion!) */}
+          <div className="min-w-0 space-y-4 lg:col-span-8">
             {/* Fast Quick-Add Bar */}
             <form
               onSubmit={(e) => void handleQuickAddSubmit(e)}
-              className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs"
+              className="flex w-full items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs"
             >
               <input
                 type="text"
@@ -1135,8 +1143,9 @@ export default function App() {
                   setEditingTask(null);
                   setEditorOpen(true);
                 }}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
                 title="Open full task options"
+                aria-label="Open full task options"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Options</span>
@@ -1144,16 +1153,16 @@ export default function App() {
               <button
                 type="submit"
                 disabled={savingQuick || !quickTitle.trim()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3.5 text-xs font-semibold whitespace-nowrap text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
               >
                 <Plus className="h-4 w-4" />
                 {savingQuick ? '...' : 'Add'}
               </button>
             </form>
 
-            {/* Horizontal Scrollable Filter Tabs + Project/Category Selectors */}
-            <div className="space-y-3">
-              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
+            {/* Scrollable Filter Tabs + Project/Category Selectors */}
+            <div className="space-y-2.5">
+              <div className="no-scrollbar flex w-full items-center gap-1.5 overflow-x-auto pb-0.5">
                 {(
                   [
                     ['all', 'All'],
@@ -1168,10 +1177,10 @@ export default function App() {
                     key={tab}
                     type="button"
                     onClick={() => setActiveTab(tab)}
-                    className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                    className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition ${
                       activeTab === tab
                         ? 'bg-slate-900 text-white shadow-2xs'
-                        : 'border border-slate-200/70 bg-white text-slate-600 hover:bg-slate-100'
+                        : 'border border-slate-200/80 bg-white text-slate-600 hover:bg-slate-100'
                     }`}
                   >
                     {label}
@@ -1179,11 +1188,11 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                 <select
                   value={projectFilter}
                   onChange={(e) => setProjectFilter(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
+                  className="w-full truncate rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none sm:w-auto"
                   aria-label="Filter by project"
                 >
                   <option value="all">All Projects</option>
@@ -1197,7 +1206,7 @@ export default function App() {
                 <select
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value as TaskCategory | 'all')}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
+                  className="w-full truncate rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none sm:w-auto"
                   aria-label="Filter by category"
                 >
                   <option value="all">All Categories</option>
@@ -1210,33 +1219,52 @@ export default function App() {
               </div>
             </div>
 
+            {/* Mobile-friendly Audited Projects Strip when viewing Projects tab */}
+            {activeTab === 'projects' && (
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 lg:hidden">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-indigo-950">GitHub Project Backlog</p>
+                  <p className="truncate text-[11px] text-indigo-700">
+                    6 repositories audited · 16 pending items
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBacklogModalOpen(true)}
+                  className="shrink-0 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs"
+                >
+                  Inspect / Sync
+                </button>
+              </div>
+            )}
+
             {/* Task List */}
             {!user && authReady ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-                  <Sparkles className="h-6 w-6" />
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center sm:p-8">
+                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+                  <Sparkles className="h-5 w-5" />
                 </div>
                 <h2 className="font-display text-base font-bold text-slate-900">
-                  16 unfinished tasks across 6 GitHub projects are ready
+                  16 unfinished tasks across 6 projects ready
                 </h2>
                 <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-500">
-                  Sign in with Google to sync your project tasks, schedule mobile notifications,
+                  Sign in with Google to sync your project tasks, schedule phone notifications,
                   and manage your daily program.
                 </p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+                <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
                   <button
                     type="button"
                     onClick={() => void signInWithGoogle()}
-                    className="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+                    className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 sm:w-auto"
                   >
                     Sign in &amp; Sync Projects
                   </button>
                   <button
                     type="button"
                     onClick={() => setBacklogModalOpen(true)}
-                    className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:w-auto"
                   >
-                    Preview Projects
+                    Preview Audited Projects
                   </button>
                 </div>
               </div>
@@ -1245,29 +1273,29 @@ export default function App() {
                 <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-slate-300" />
                 <p className="text-sm font-semibold text-slate-700">No tasks match this view</p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Tap + to add a task, paste your Daily Program, or import project items.
+                  Tap + below to add a task, paste your Daily Program, or inspect Projects.
                 </p>
               </div>
             ) : activeTab === 'projects' ? (
-              <div className="space-y-6">
+              <div className="space-y-5">
                 {groupedByProject.map(([projName, projTasks]) => {
                   const doneCount = projTasks.filter((t) => t.completed).length;
                   return (
                     <section key={projName} className="space-y-3">
                       <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
-                        <div className="flex items-center gap-2">
-                          <FolderGit2 className="h-4 w-4 text-indigo-600" />
-                          <h2 className="font-display text-sm font-bold text-slate-900">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <FolderGit2 className="h-4 w-4 shrink-0 text-indigo-600" />
+                          <h2 className="font-display truncate text-sm font-bold text-slate-900">
                             {projName}
                           </h2>
-                          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                          <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
                             {doneCount}/{projTasks.length}
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleOpenDigestModal(projName)}
-                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
                         >
                           <Mail className="h-3.5 w-3.5" />
                           Email
@@ -1325,8 +1353,8 @@ export default function App() {
             )}
           </div>
 
-          {/* Right Column (Desktop & Tablet) */}
-          <aside className="space-y-5 lg:col-span-4">
+          {/* Right Column (Desktop only — keeps mobile screen clean & focused) */}
+          <aside className="hidden min-w-0 space-y-5 lg:col-span-4 lg:block">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
