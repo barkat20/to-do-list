@@ -393,24 +393,46 @@ export default function App() {
 
     for (const seed of pendingSeeds) {
       programSyncedRef.current.add(seed.syncId);
-      const taskRef = doc(collection(db, 'tasks'));
-      batch.set(taskRef, {
-        ownerId: user.uid,
-        project: seed.project.slice(0, 80),
-        title: seed.title.slice(0, 140),
-        notes: seed.notes.slice(0, 1000),
-        category: seed.category,
-        priority: seed.priority,
-        completed: false,
-        dueAt: new Date(seed.dueAt).toISOString(),
-        reminderAt: new Date(seed.reminderAt).toISOString(),
-        reminderSent: false,
-        emailReminder: true,
-        emailRecipient: (user.email || '').slice(0, 160),
-        lastEmailedAt: '',
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      });
+      const existingToUpdate = seed.replacesTitle
+        ? tasks.find(
+            (t) =>
+              t.project.toLowerCase() === seed.project.toLowerCase() &&
+              t.title.toLowerCase() === seed.replacesTitle!.toLowerCase()
+          )
+        : undefined;
+
+      if (existingToUpdate) {
+        batch.update(doc(db, 'tasks', existingToUpdate.id), {
+          project: seed.project.slice(0, 80),
+          title: seed.title.slice(0, 140),
+          notes: seed.notes.slice(0, 1000),
+          category: seed.category,
+          priority: seed.priority,
+          dueAt: new Date(seed.dueAt).toISOString(),
+          reminderAt: new Date(seed.reminderAt).toISOString(),
+          reminderSent: false,
+          updatedAt: nowIso,
+        });
+      } else {
+        const taskRef = doc(collection(db, 'tasks'));
+        batch.set(taskRef, {
+          ownerId: user.uid,
+          project: seed.project.slice(0, 80),
+          title: seed.title.slice(0, 140),
+          notes: seed.notes.slice(0, 1000),
+          category: seed.category,
+          priority: seed.priority,
+          completed: false,
+          dueAt: new Date(seed.dueAt).toISOString(),
+          reminderAt: new Date(seed.reminderAt).toISOString(),
+          reminderSent: false,
+          emailReminder: true,
+          emailRecipient: (user.email || '').slice(0, 160),
+          lastEmailedAt: '',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
 
       const notifRef = doc(collection(db, 'notifications'));
       batch.set(notifRef, {
