@@ -46,6 +46,7 @@ import {
   showBrowserNotification,
 } from './services/notifications';
 import { AUDITED_PROJECT_BACKLOG } from './data/projectBacklog';
+import { SCHEDULED_PROGRAM_ITEMS } from './data/dailyProgram';
 import {
   EmailLogRecord,
   EmailModalState,
@@ -367,6 +368,76 @@ export default function App() {
       void importProjectGroups(AUDITED_PROJECT_BACKLOG);
     }
   }, [user, tasksLoadedOnce, notifsLoadedOnce, tasks.length, notifications.length, importProjectGroups]);
+
+  // Auto-sync assistant-scheduled Daily Program items once per unique syncId
+  const programSyncedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!user || !tasksLoadedOnce || !notifsLoadedOnce) return;
+
+    const syncedIds = new Set(notifications.map((n) => n.taskId).filter(Boolean));
+    const existingKeys = new Set(
+      tasks.map((t) => `${t.project.toLowerCase()}::${t.title.toLowerCase()}`)
+    );
+
+    const pendingSeeds = SCHEDULED_PROGRAM_ITEMS.filter(
+      (item) =>
+        !programSyncedRef.current.has(item.syncId) &&
+        !syncedIds.has(item.syncId) &&
+        !existingKeys.has(`${item.project.toLowerCase()}::${item.title.toLowerCase()}`)
+    );
+
+    if (pendingSeeds.length === 0) return;
+
+    const batch = writeBatch(db);
+    const nowIso = new Date().toISOString();
+
+    for (const seed of pendingSeeds) {
+      programSyncedRef.current.add(seed.syncId);
+      const taskRef = doc(collection(db, 'tasks'));
+      batch.set(taskRef, {
+        ownerId: user.uid,
+        project: seed.project.slice(0, 80),
+        title: seed.title.slice(0, 140),
+        notes: seed.notes.slice(0, 1000),
+        category: seed.category,
+        priority: seed.priority,
+        completed: false,
+        dueAt: new Date(seed.dueAt).toISOString(),
+        reminderAt: new Date(seed.reminderAt).toISOString(),
+        reminderSent: false,
+        emailReminder: true,
+        emailRecipient: (user.email || '').slice(0, 160),
+        lastEmailedAt: '',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+
+      const notifRef = doc(collection(db, 'notifications'));
+      batch.set(notifRef, {
+        ownerId: user.uid,
+        taskId: seed.syncId,
+        type: 'system',
+        title: `Scheduled: ${seed.title}`.slice(0, 140),
+        message: `Reminder set for ${new Date(seed.reminderAt).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        })}.`.slice(0, 400),
+        read: false,
+        createdAt: nowIso,
+      });
+    }
+
+    batch
+      .commit()
+      .then(() => {
+        addToast(
+          'Today’s Program Synced',
+          `Added ${pendingSeeds.length} scheduled meeting${pendingSeeds.length > 1 ? 's' : ''} with alerts.`,
+          'success'
+        );
+      })
+      .catch((err) => handleFirestoreError(err, OperationType.WRITE, 'tasks'));
+  }, [user, tasksLoadedOnce, notifsLoadedOnce, tasks, notifications, addToast]);
 
   // Periodic reminder scheduler (every 15s)
   useEffect(() => {
